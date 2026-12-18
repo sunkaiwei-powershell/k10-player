@@ -1,5 +1,9 @@
 # 用行空板 K10（UNIHIKER K10）做一台 CD 播放器：从满怀期待到确认物理不可行
 
+> 项目代码与接线说明：https://github.com/sunkaiwei-powershell/k10-player
+>
+> 如果只想听歌，`apps/app_player2.py` 是最终可用的播放器；`audio_debug/` 里是 I2S 位宽的调试过程。
+
 ## 一、起因
 
 手头有一块 DFRobot 行空板 K10（UNIHIKER K10，ESP32-S3 + MicroPython），想拿它做一台 CD 播放器的控制面板：行空板负责屏幕、选曲、按钮，光驱负责出声。
