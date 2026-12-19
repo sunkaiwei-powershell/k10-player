@@ -33,8 +33,8 @@ ROW_H = 16
 TOP = 3 * ROW_H
 ROWS = 13
 TEXT_X = 18
-VOL_STEP = 5
-CHUNK = 1024
+VOL_STEP = 2
+CHUNK = 4096
 
 ENC_A = pin(0, pull=1)
 ENC_B = pin(1, pull=1)
@@ -155,7 +155,7 @@ cwd = ROOT
 items = build(cwd) if sd_ok else []
 sel = 0
 start = 0
-vol = 60
+vol = 100
 mode = "browse"
 fwav = None
 frate = 16000
@@ -196,7 +196,7 @@ def draw_browse():
             put(items[idx][0][:24], TEXT_X, TOP + i * ROW_H, 14)
         put("%d/%d" % (sel + 1, len(items)), TEXT_X, 16 * ROW_H, 14)
     put("VOL:%d" % vol, TEXT_X, 17 * ROW_H, 14)
-    put("RED open  BLUE up", TEXT_X, 18 * ROW_H, 14)
+    put("RED/KEY open  BLUE up", TEXT_X, 18 * ROW_H, 14)
     put("hold RED quit", TEXT_X, 19 * ROW_H, 14)
     screen.show_draw()
     if items:
@@ -224,7 +224,7 @@ def set_i2s(rate):
     except Exception:
         pass
     speaker.i2s.init(sck=0, ws=38, sd=45, mode=2, bits=16, format=0,
-                     rate=rate, ibuf=20000)
+                     rate=rate, ibuf=64000)
 
 
 def open_wav(path):
@@ -289,12 +289,10 @@ def play_item(idx):
     sel = idx
     name, raw, is_dir = items[idx]
     p = cwd + b"/" + raw
-    if p.startswith(b"/sd/"):
-        p = p[4:]
     try:
         r = open_wav(p.decode("utf-8"))
         if not r:
-            print("[P] bad wav", name)
+            print("[P] bad wav", name, p)
             return False
         stop_play()
         fwav, frate = r
@@ -441,10 +439,13 @@ while True:
         if mode == "play":
             stop_play()
             draw_browse()
-        elif items and not items[sel][2]:
-            play_item(sel)
+        elif items:
+            if items[sel][2]:
+                open_dir(sel)
+            else:
+                play_item(sel)
         time.sleep(0.15)
     key_prev = kk
 
     pump()
-    time.sleep(0.005)
+    time.sleep(0.001)
