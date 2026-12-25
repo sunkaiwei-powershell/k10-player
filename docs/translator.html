@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>中越随身翻译</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; padding: 16px;
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: #f5f6f8; color: #222;
+    min-height: 100vh;
+  }
+  h1 { font-size: 20px; margin: 4px 0 14px; text-align: center; }
+  .card {
+    background: #fff; border-radius: 12px; padding: 14px;
+    margin-bottom: 12px; box-shadow: 0 1px 4px rgba(0,0,0,.06);
+  }
+  .label { font-size: 12px; color: #888; margin-bottom: 6px; }
+  .zh { font-size: 20px; line-height: 1.5; min-height: 28px; }
+  .vi { font-size: 24px; line-height: 1.5; min-height: 34px; color: #0a6b3d; font-weight: 600; }
+  #talk {
+    width: 100%; padding: 22px 0; font-size: 22px; font-weight: 700;
+    color: #fff; background: #1677ff; border: none; border-radius: 14px;
+    margin-bottom: 12px; user-select: none;
+  }
+  #talk:active, #talk.rec { background: #d9363e; }
+  .row { display: flex; gap: 10px; }
+  .row button {
+    flex: 1; padding: 14px 0; font-size: 16px;
+    border: 1px solid #d0d5dd; border-radius: 10px; background: #fff; color: #333;
+  }
+  textarea {
+    width: 100%; min-height: 64px; font-size: 16px; padding: 10px;
+    border: 1px solid #d0d5dd; border-radius: 8px; resize: vertical;
+  }
+  .hint { font-size: 12px; color: #999; margin-top: 8px; line-height: 1.6; }
+  .status { font-size: 13px; color: #666; text-align: center; min-height: 18px; margin-bottom: 8px; }
+</style>
+</head>
+<body>
+<h1>中越随身翻译</h1>
+<div class="status" id="status">准备就绪</div>
+
+<button id="talk">按住说话</button>
+
+<div class="card">
+  <div class="label">中文</div>
+  <div class="zh" id="zh">—</div>
+</div>
+
+<div class="card">
+  <div class="label">Tiếng Việt</div>
+  <div class="vi" id="vi">—</div>
+</div>
+
+<div class="row" style="margin-bottom:12px">
+  <button id="speak">朗读越南语</button>
+  <button id="clear">清空</button>
+</div>
+
+<div class="card">
+  <div class="label">语音不可用时手动输入</div>
+  <textarea id="manual" placeholder="输入中文，点下面的按钮翻译"></textarea>
+  <div class="row" style="margin-top:10px">
+    <button id="translateBtn">翻译</button>
+  </div>
+</div>
+
+<div class="hint">
+  语音识别依赖浏览器（需可访问 Google 服务，越南网络可用）。<br>
+  若按住说话没反应，用下面手动输入框。
+</div>
+
+<script>
+const statusEl = document.getElementById('status');
+const zhEl = document.getElementById('zh');
+const viEl = document.getElementById('vi');
+const talkBtn = document.getElementById('talk');
+const speakBtn = document.getElementById('speak');
+const clearBtn = document.getElementById('clear');
+const manualEl = document.getElementById('manual');
+const translateBtn = document.getElementById('translateBtn');
+
+let lastVi = '';
+let rec = null;
+let recording = false;
+
+function setStatus(t) { statusEl.textContent = t; }
+
+function translate(text) {
+  if (!text) return;
+  setStatus('翻译中...');
+  const url = 'https://api.mymemory.translated.net/get?q=' +
+    encodeURIComponent(text) + '&langpair=zh-CN|vi';
+  fetch(url)
+    .then(r => r.json())
+    .then(data => {
+      let out = '';
+      if (data && data.responseData && data.responseData.translatedText) {
+        out = data.responseData.translatedText;
+      }
+      if (!out && data && data.matches && data.matches.length) {
+        out = data.matches[0].translation;
+      }
+      if (out) {
+        viEl.textContent = out;
+        lastVi = out;
+        setStatus('翻译完成');
+      } else {
+        viEl.textContent = '（翻译失败，请重试）';
+        setStatus('翻译失败');
+      }
+    })
+    .catch(e => {
+      viEl.textContent = '（网络错误）';
+      setStatus('网络错误：' + e.message);
+    });
+}
+
+function speak(text) {
+  if (!text) return;
+  if (!('speechSynthesis' in window)) {
+    setStatus('此浏览器不支持语音朗读');
+    return;
+  }
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'vi-VN';
+  u.rate = 0.95;
+  speechSynthesis.speak(u);
+  setStatus('朗读中...');
+}
+
+function initRec() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) {
+    setStatus('此浏览器不支持语音识别，请用手动输入');
+    return null;
+  }
+  const r = new SR();
+  r.lang = 'zh-CN';
+  r.interimResults = false;
+  r.maxAlternatives = 1;
+  r.onresult = (ev) => {
+    const text = ev.results[0][0].transcript;
+    zhEl.textContent = text;
+    translate(text);
+  };
+  r.onerror = (ev) => {
+    setStatus('识别错误：' + ev.error);
+    talkBtn.textContent = '按住说话';
+    recording = false;
+  };
+  r.onend = () => {
+    talkBtn.textContent = '按住说话';
+    talkBtn.classList.remove('rec');
+    recording = false;
+  };
+  return r;
+}
+
+function startRec() {
+  if (!rec) rec = initRec();
+  if (!rec || recording) return;
+  try {
+    rec.start();
+    recording = true;
+    talkBtn.textContent = '正在听...';
+    talkBtn.classList.add('rec');
+    setStatus('请说中文');
+  } catch (e) {
+    setStatus('启动失败：' + e.message);
+  }
+}
+
+function stopRec() {
+  if (rec && recording) {
+    try { rec.stop(); } catch (e) {}
+  }
+}
+
+talkBtn.addEventListener('mousedown', startRec);
+talkBtn.addEventListener('touchstart', (e) => { e.preventDefault(); startRec(); });
+talkBtn.addEventListener('mouseup', stopRec);
+talkBtn.addEventListener('touchend', (e) => { e.preventDefault(); stopRec(); });
+talkBtn.addEventListener('touchcancel', stopRec);
+
+speakBtn.addEventListener('click', () => speak(lastVi));
+
+clearBtn.addEventListener('click', () => {
+  zhEl.textContent = '—';
+  viEl.textContent = '—';
+  lastVi = '';
+  setStatus('已清空');
+});
+
+translateBtn.addEventListener('click', () => {
+  const t = manualEl.value.trim();
+  if (!t) { setStatus('先输入中文'); return; }
+  zhEl.textContent = t;
+  translate(t);
+});
+</script>
+</body>
+</html>
